@@ -100,10 +100,7 @@ export function checkOffline(io, offlineAfterMs = 120_000, now = Date.now()) {
     const diff = now - micro.lastSeen;
     if (diff > offlineAfterMs && micro.status !== 'desconectado') {
       micro.status = 'desconectado';
-      io.to(`ruta:${micro.rutaId}`).emit('micro:offline', {
-        microId: micro.microId,
-        lastSeen: micro.lastSeen
-      });
+      io.passengerTracking?.publishOffline(micro.rutaId, micro.microId, micro.lastSeen);
       if (micro.empresaId) {
         io.of('/admin').to(`empresa:${micro.empresaId}`).emit('micro:offline', {
           microId: micro.microId,

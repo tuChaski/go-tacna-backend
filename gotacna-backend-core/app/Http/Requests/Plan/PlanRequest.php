@@ -25,6 +25,7 @@ class PlanRequest extends FormRequest
             ],
             'costo' => ['required', 'numeric', 'min:0'],
             'activo' => ['sometimes', 'boolean'],
+            'es_premium' => ['sometimes', 'boolean'],
         ];
     }
 

@@ -10,7 +10,8 @@ process.env.OFFLINE_AFTER_MS = '120000';
 const { haversine, calculateETA } = await import('../src/services/eta.js');
 const { updatePosition, getMicro, getRuta, markStopped, startTrip, checkOffline, restorePositions } = await import('../src/services/fleetState.js');
 const { createAuthMiddleware } = await import('../src/middleware/auth.js');
-const { passengerHandler, createEventLimiter } = await import('../src/handlers/passenger.js');
+const { passengerHandler, createEventLimiter, createPassengerTracker } = await import('../src/handlers/passenger.js');
+const { toMicroDto } = await import('../src/services/microDto.js');
 const { default: gpsRouter } = await import('../src/handlers/gps.js');
 
 test('PRB-031 (T099/T071): haversine calcula distancia cero en el mismo punto y distancia real en Tacna', () => {
@@ -57,13 +58,13 @@ test('PRB-035 y PRB-038 (T071): fleetState registra posicion, limita 60 muestras
 test('T041: marca offline una sola vez tras 120 segundos y recupera estado con nuevo GPS', () => {
   const now = Date.now();
   const events = [];
-  const io = { to: room => ({ emit: (name, data) => events.push({ room, name, data }) }) };
+  const io = { passengerTracking: { publishOffline: (rutaId, microId, lastSeen) => events.push({ rutaId, name: 'micro:offline', data: { microId, lastSeen } }) } };
   updatePosition(88, { lat: -18.01, lng: -70.25, speed: 5, rutaId: 8 });
   getMicro(88).lastSeen = now - 120_001;
 
   checkOffline(io, 120_000, now);
   assert.equal(getMicro(88).status, 'desconectado');
-  assert.deepEqual(events, [{ room: 'ruta:8', name: 'micro:offline', data: { microId: 88, lastSeen: now - 120_001 } }]);
+  assert.deepEqual(events, [{ rutaId: 8, name: 'micro:offline', data: { microId: 88, lastSeen: now - 120_001 } }]);
   checkOffline(io, 120_000, now);
   assert.equal(events.length, 1);
 
@@ -200,6 +201,10 @@ test('PRB-034 y PRB-038 (T071): gpsRouter valida coordenadas/velocidad y emite m
 
   const eventosEmitidos = [];
   const ioMock = {
+    passengerTracking: {
+      publishPosition(micro) { eventosEmitidos.push({ sala: `ruta:${micro.rutaId}`, evento: 'micro:position', datos: toMicroDto(micro) }); },
+      publishStopped(rutaId, microId) { eventosEmitidos.push({ sala: `ruta:${rutaId}`, evento: 'micro:stopped', datos: { microId } }); }
+    },
     to(sala) {
       return {
         emit(evento, datos) {
@@ -251,7 +256,7 @@ test('PRB-034 y PRB-038 (T071): gpsRouter valida coordenadas/velocidad y emite m
   assert.equal(resReinicio.statusCode, 202);
 });
 
-test('PRB-035 (T071): passengerHandler gestiona route:join, route:leave y eta:request', () => {
+test('PRB-035 (T071): passengerHandler gestiona route:join, route:leave y eta:request', async () => {
   const listeners = {};
   const salasUnidas = [];
   const salasAbandonadas = [];
@@ -272,8 +277,7 @@ test('PRB-035 (T071): passengerHandler gestiona route:join, route:leave y eta:re
 
   // 2. route:join con rutaId numerico une a la sala y emite route:joined
   updatePosition(31, { lat: -18.0146, lng: -70.2536, speed: 6, rutaId: 30 });
-  listeners['route:join'](30);
-  assert.ok(salasUnidas.includes('ruta:30'));
+  await listeners['route:join'](30);
   assert.equal(emitidosAlCliente[1].evento, 'route:joined');
   assert.equal(emitidosAlCliente[1].payload.rutaId, 30);
   assert.deepEqual(emitidosAlCliente[1].payload.micros, [{
@@ -298,5 +302,59 @@ test('PRB-035 (T071): passengerHandler gestiona route:join, route:leave y eta:re
 
   // 4. route:leave abandona la sala
   listeners['route:leave'](30);
-  assert.ok(salasAbandonadas.includes('ruta:30'));
+  assert.equal(salasAbandonadas.length, 0);
+});
+
+test('T034: tres micros en una ruta, gratuito ve dos y Premium tres; reemplazo, vencimiento y reconexión', async () => {
+  const rutaId = 534;
+  for (const microId of [5341, 5342, 5343]) {
+    updatePosition(microId, { lat: -18.01, lng: -70.25, speed: 5, rutaId });
+  }
+  const levels = new Map([['gratuito', 2], ['premium', Infinity]]);
+  const tracker = createPassengerTracker(async token => levels.get(token) ?? 2, 20);
+  const createSocket = token => {
+    const listeners = {};
+    const events = [];
+    const socket = {
+      connected: true,
+      handshake: { auth: { token } },
+      on(event, callback) { listeners[event] = callback; },
+      emit(event, data) { events.push({ event, data }); }
+    };
+    passengerHandler(socket, { passengerTracking: tracker });
+    return { listeners, events, socket };
+  };
+
+  const free = createSocket('gratuito');
+  const premium = createSocket('premium');
+  await free.listeners['route:join'](rutaId);
+  await premium.listeners['route:join'](rutaId);
+  const ids = connection => connection.events.filter(e => e.event === 'route:joined').at(-1).data.micros.map(m => m.microId);
+  assert.deepEqual(ids(free), [5341, 5342]);
+  assert.deepEqual(ids(premium), [5341, 5342, 5343]);
+
+  updatePosition(5343, { lat: -18.02, lng: -70.26, speed: 6, rutaId });
+  tracker.publishPosition(getMicro(5343));
+  assert.equal(free.events.some(e => e.event === 'micro:position' && e.data.microId === 5343), false);
+  assert.equal(premium.events.some(e => e.event === 'micro:position' && e.data.microId === 5343), true);
+  tracker.publishOffline(rutaId, 5343, Date.now());
+  assert.equal(free.events.some(e => e.event === 'micro:offline' && e.data.microId === 5343), false);
+  assert.equal(premium.events.some(e => e.event === 'micro:offline' && e.data.microId === 5343), true);
+
+  markStopped(5341);
+  tracker.publishStopped(rutaId, 5341);
+  assert.deepEqual(ids(free), [5342, 5343]);
+
+  updatePosition(5344, { lat: -18.03, lng: -70.27, speed: 4, rutaId });
+  tracker.publishPosition(getMicro(5344));
+  assert.deepEqual(ids(premium), [5342, 5343, 5344]);
+
+  levels.set('premium', 2);
+  await new Promise(resolve => setTimeout(resolve, 65));
+  assert.deepEqual(ids(premium), [5342, 5343]);
+
+  const reconnected = createSocket('gratuito');
+  await reconnected.listeners['route:join'](rutaId);
+  assert.deepEqual(ids(reconnected), [5342, 5343]);
+  for (const connection of [free, premium, reconnected]) connection.listeners.disconnect();
 });

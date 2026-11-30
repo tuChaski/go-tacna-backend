@@ -4,7 +4,7 @@ import { Server } from 'socket.io';
 import cors from 'cors';
 import { env } from './config/env.js';
 import gpsRouter from './handlers/gps.js';
-import { passengerHandler } from './handlers/passenger.js';
+import { passengerHandler, createPassengerTracker } from './handlers/passenger.js';
 import { registerAdminNamespace } from './handlers/admin.js';
 import { authMiddleware } from './middleware/auth.js';
 import { trackingRateLimit } from './middleware/rateLimit.js';
@@ -16,6 +16,7 @@ const httpServer = createServer(app);
 const io = new Server(httpServer, {
   cors: { origin: env.corsOrigin }
 });
+io.passengerTracking = createPassengerTracker(undefined, env.adminRecheckMs);
 
 app.use(cors({ origin: env.corsOrigin }));
 app.use(express.json());

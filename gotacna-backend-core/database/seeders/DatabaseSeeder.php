@@ -137,17 +137,17 @@ class DatabaseSeeder extends Seeder
 
         $planBasico = Plan::updateOrCreate(
             ['nombre_plan' => 'Plan Básico'],
-            ['costo' => 5.00, 'activo' => true]
+            ['costo' => 5.00, 'activo' => true, 'es_premium' => false]
         );
 
         Plan::updateOrCreate(
             ['nombre_plan' => 'Plan Estudiante'],
-            ['costo' => 3.50, 'activo' => true]
+            ['costo' => 3.50, 'activo' => true, 'es_premium' => false]
         );
 
         Plan::updateOrCreate(
             ['nombre_plan' => 'Plan Mensual'],
-            ['costo' => 25.00, 'activo' => true]
+            ['costo' => 25.00, 'activo' => true, 'es_premium' => true]
         );
 
         $ruta1 = Ruta::updateOrCreate(
