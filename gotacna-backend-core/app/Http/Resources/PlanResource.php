@@ -14,6 +14,7 @@ class PlanResource extends JsonResource
             'nombre_plan' => $this->nombre_plan,
             'costo' => (float) $this->costo,
             'activo' => (bool) $this->activo,
+            'es_premium' => (bool) $this->es_premium,
             'created_at' => $this->created_at?->toISOString(),
             'updated_at' => $this->updated_at?->toISOString(),
         ];

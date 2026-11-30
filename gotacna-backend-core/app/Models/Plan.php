@@ -16,11 +16,13 @@ class Plan extends Model
         'nombre_plan',
         'costo',
         'activo',
+        'es_premium',
     ];
 
     protected $casts = [
         'costo' => 'decimal:2',
         'activo' => 'boolean',
+        'es_premium' => 'boolean',
     ];
 
     public function suscripciones(): HasMany

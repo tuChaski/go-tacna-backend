@@ -8,9 +8,50 @@ use App\Http\Requests\Auth\RegisterRequest;
 use App\Http\Resources\UsuarioResource;
 use App\Models\Usuario;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Password;
 
 class AuthController extends Controller
 {
+    public function forgotPassword(Request $request): JsonResponse
+    {
+        $datos = $request->validate(['correo' => ['required', 'email']]);
+        $usuario = Usuario::query()->where('correo', $datos['correo'])->where('activo', true)->first();
+
+        if ($usuario) {
+            Password::broker()->sendResetLink(['correo' => $usuario->correo]);
+        }
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Si la cuenta existe, recibirás un correo para recuperar tu contraseña.',
+        ]);
+    }
+
+    public function resetPassword(Request $request): JsonResponse
+    {
+        $datos = $request->validate([
+            'correo' => ['required', 'email'],
+            'token' => ['required', 'string'],
+            'password' => ['required', 'string', 'min:8', 'confirmed'],
+        ]);
+
+        $usuario = Usuario::query()->where('correo', $datos['correo'])->where('activo', true)->first();
+        if (! $usuario) {
+            return response()->json(['success' => false, 'message' => 'Token inválido o vencido.'], 422);
+        }
+
+        $resultado = Password::broker()->reset($datos, function (Usuario $usuario, string $password): void {
+            $usuario->forceFill(['password_hash' => $password])->save();
+        });
+
+        if ($resultado !== Password::PASSWORD_RESET) {
+            return response()->json(['success' => false, 'message' => 'Token inválido o vencido.'], 422);
+        }
+
+        return response()->json(['success' => true, 'message' => 'Contraseña actualizada correctamente.']);
+    }
+
     public function register(RegisterRequest $request): JsonResponse
     {
         $datos = $request->validated();

@@ -31,7 +31,7 @@ router.post('/position', (req, res) => {
   }
 
   const micro = getMicro(microId);
-  req.io.to(`ruta:${rutaId}`).emit('micro:position', toMicroDto(micro));
+  req.io.passengerTracking?.publishPosition(micro);
   if (empresaId) req.io.of('/admin').to(`empresa:${empresaId}`).emit('micro:position', toMicroDto(micro));
 
   res.status(202).json({ ok: true });
@@ -41,7 +41,7 @@ router.post('/stop', (req, res) => {
   const { microId, rutaId, empresaId } = req.conductor;
 
   markStopped(microId);
-  req.io.to(`ruta:${rutaId}`).emit('micro:stopped', { microId });
+  req.io.passengerTracking?.publishStopped(rutaId, microId);
   if (empresaId) req.io.of('/admin').to(`empresa:${empresaId}`).emit('micro:stopped', { microId });
 
   res.json({ ok: true });

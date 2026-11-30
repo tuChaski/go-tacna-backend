@@ -9,6 +9,7 @@ use App\Http\Controllers\Api\V1\MicroController;
 use App\Http\Controllers\Api\V1\Pasajero\FavoritoController as PasajeroFavoritoController;
 use App\Http\Controllers\Api\V1\Pasajero\HistorialRecorridoController as PasajeroHistorialRecorridoController;
 use App\Http\Controllers\Api\V1\Pasajero\SuscripcionController as PasajeroSuscripcionController;
+use App\Http\Controllers\Api\V1\PassengerAccessController;
 use App\Http\Controllers\Api\V1\PlanController;
 use App\Http\Controllers\Api\V1\PosicionGpsController;
 use App\Http\Controllers\Api\V1\RutaController;
@@ -25,6 +26,8 @@ Route::prefix('v1')->middleware('throttle:api')->group(function () {
     */
     Route::post('auth/register', [AuthController::class, 'register']);
     Route::post('auth/login', [AuthController::class, 'login']);
+    Route::post('auth/password/forgot', [AuthController::class, 'forgotPassword']);
+    Route::post('auth/password/reset', [AuthController::class, 'resetPassword']);
 
     /*
     |--------------------------------------------------------------------------
@@ -50,6 +53,7 @@ Route::prefix('v1')->middleware('throttle:api')->group(function () {
         Route::get('auth/me', [AuthController::class, 'me']);
         Route::post('auth/refresh', [AuthController::class, 'refresh']);
         Route::post('auth/logout', [AuthController::class, 'logout']);
+        Route::get('pasajero/tiempo-real/acceso', PassengerAccessController::class);
 
         /*
         |----------------------------------------------------------------------

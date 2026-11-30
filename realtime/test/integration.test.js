@@ -61,18 +61,25 @@ test('integración real: HTTP, Socket.IO, recorrido, DTO y límite de tracking',
           ultima_posicion: { latitud: -18.03, longitud: -70.26, velocidad: 7, fecha_hora: savedAt } }
       ] : [
         { id: 904, ruta_id: 77, empresa_id: 22, estado: 'en_recorrido',
-          ultima_posicion: { latitud: -18.04, longitud: -70.27, velocidad: 0, fecha_hora: oldAt } }
+          ultima_posicion: { latitud: -18.04, longitud: -70.27, velocidad: 0, fecha_hora: oldAt } },
+        { id: 906, ruta_id: 77, empresa_id: 33, estado: 'en_recorrido',
+          ultima_posicion: { latitud: -18.05, longitud: -70.28, velocidad: 7, fecha_hora: savedAt } }
       ];
       res.writeHead(200, { 'content-type': 'application/json' });
       res.end(JSON.stringify({ data, meta: { last_page: 2 } }));
       return;
     }
-    if (!['/api/v1/conductor/asignacion-actual', '/api/v1/admin/tiempo-real/acceso'].includes(req.url)) {
+    if (!['/api/v1/conductor/asignacion-actual', '/api/v1/admin/tiempo-real/acceso', '/api/v1/pasajero/tiempo-real/acceso'].includes(req.url)) {
       res.writeHead(404).end();
       return;
     }
     try {
       const payload = jwt.verify(req.headers.authorization.slice(7), secret);
+      if (req.url === '/api/v1/pasajero/tiempo-real/acceso') {
+        res.writeHead(200, { 'content-type': 'application/json' });
+        res.end(JSON.stringify({ data: { plan: 'premium', max_micros: null } }));
+        return;
+      }
       if (req.url === '/api/v1/admin/tiempo-real/acceso') {
         const empresaIds = adminAccess.get(payload.sub);
         if (!empresaIds) {
@@ -118,17 +125,27 @@ test('integración real: HTTP, Socket.IO, recorrido, DTO y límite de tracking',
     const [open] = await poll(base);
     assert.ok(open.startsWith('0'));
     const { sid } = JSON.parse(open.slice(1));
-    await sendSocket(base, sid, '40');
+    const passengerToken = jwt.sign({ sub: 'passenger-1', rol: 'pasajero' }, secret);
+    await sendSocket(base, sid, `40${JSON.stringify({ token: passengerToken })}`);
     assert.ok((await poll(base, sid)).some(packet => packet.startsWith('40')));
     await sendSocket(base, sid, '42["route:join",77]');
     const joined = await poll(base, sid);
     const routeSnapshot = JSON.parse(joined.find(packet => packet.startsWith('42["route:joined",')).slice(2))[1];
-    assert.deepEqual(routeSnapshot.micros.map(micro => micro.microId).sort(), [903, 904]);
+    assert.deepEqual(routeSnapshot.micros.map(micro => micro.microId).sort(), [903, 904, 906]);
     assert.deepEqual(Object.keys(routeSnapshot.micros[0]).sort(),
       ['lastSeen', 'lat', 'lng', 'microId', 'rutaId', 'speed', 'status']);
     assert.equal(routeSnapshot.micros[0].lastSeen, Date.parse(savedAt));
     assert.equal(routeSnapshot.micros[0].status, 'moviendo');
     assert.equal(routeSnapshot.micros[1].status, 'desconectado');
+
+    const [freeOpen] = await poll(base);
+    const freeSid = JSON.parse(freeOpen.slice(1)).sid;
+    await sendSocket(base, freeSid, '40');
+    assert.ok((await poll(base, freeSid)).some(packet => packet.startsWith('40')));
+    await sendSocket(base, freeSid, '42["route:join",77]');
+    const freeJoined = await poll(base, freeSid);
+    const freeSnapshot = JSON.parse(freeJoined.find(packet => packet.startsWith('42["route:joined",')).slice(2))[1];
+    assert.deepEqual(freeSnapshot.micros.map(micro => micro.microId), [903, 904]);
 
     const adminToken = jwt.sign({ sub: 'admin-11', rol: 'admin_empresa' }, secret);
     const [adminOpen] = await poll(base);
@@ -168,6 +185,9 @@ test('integración real: HTTP, Socket.IO, recorrido, DTO y límite de tracking',
     assert.ok(positionPacket);
     const [, dto] = JSON.parse(positionPacket.slice(2));
     assert.deepEqual(Object.keys(dto).sort(), ['lastSeen', 'lat', 'lng', 'microId', 'rutaId', 'speed', 'status']);
+    await assert.rejects(fetch(`${base}/socket.io/?EIO=4&transport=polling&sid=${freeSid}`, {
+      signal: AbortSignal.timeout(200)
+    }), { name: 'TimeoutError' });
     const adminPosition = await poll(base, adminSid);
     assert.ok(adminPosition.some(packet => packet.startsWith('42/admin,["micro:position",')
       && packet.includes('"microId":901')));
