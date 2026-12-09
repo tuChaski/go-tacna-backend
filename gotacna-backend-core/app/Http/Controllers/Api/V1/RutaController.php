@@ -14,6 +14,55 @@ use Illuminate\Support\Facades\DB;
 
 class RutaController extends Controller
 {
+    public function catalogo(): JsonResponse
+    {
+        $usuario = $this->usuarioActual();
+        $esAdmin = $usuario?->activo && in_array($usuario->rol, ['admin_general', 'admin_empresa'], true);
+        $query = Ruta::query()->select(['id', 'nombre_ruta', 'empresa_id', 'activo']);
+        if ($esAdmin) {
+            $this->aplicaAlcanceEmpresa($query, 'empresa_id', $usuario);
+        } else {
+            $query->where('activo', true)->whereHas('empresa', fn ($q) => $q->where('activo', true));
+        }
+
+        return response()->json(['success' => true, 'data' => $query->orderBy('nombre_ruta')->get()
+            ->map(fn (Ruta $ruta) => [
+                'id' => $ruta->id,
+                'nombre_corto' => preg_match('/\b\d+[A-Za-z]?\b/u', $ruta->nombre_ruta, $matches)
+                    ? 'Ruta '.$matches[0] : $ruta->nombre_ruta,
+            ])->values()]);
+    }
+
+    public function basica(Ruta $ruta): JsonResponse
+    {
+        $this->autorizarConsulta($ruta);
+
+        return response()->json(['success' => true, 'data' => [
+            'id' => $ruta->id, 'empresa_id' => $ruta->empresa_id,
+            'nombre_ruta' => $ruta->nombre_ruta, 'activo' => (bool) $ruta->activo,
+        ]]);
+    }
+
+    public function trazado(Ruta $ruta): JsonResponse
+    {
+        $this->autorizarConsulta($ruta);
+        $trazado = $this->consultaConTrazado()->findOrFail($ruta->id)->trazado_ruta_geojson;
+
+        return response()->json(['success' => true, 'data' => [
+            'id' => $ruta->id, 'trazado_ruta' => $trazado,
+        ]]);
+    }
+
+    private function autorizarConsulta(Ruta $ruta): void
+    {
+        $usuario = $this->usuarioActual();
+        if ($usuario?->activo && in_array($usuario->rol, ['admin_general', 'admin_empresa'], true)) {
+            $this->verificaEmpresa((int) $ruta->empresa_id, $usuario);
+        } else {
+            abort_unless($ruta->activo && $ruta->empresa()->where('activo', true)->exists(), 404);
+        }
+    }
+
     public function index(Request $request)
     {
         $usuario = $this->usuarioActual();

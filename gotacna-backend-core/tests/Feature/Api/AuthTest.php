@@ -10,6 +10,44 @@ class AuthTest extends TestCase
 {
     use RefreshDatabase;
 
+    public function test_usuario_edita_solo_su_perfil_y_no_su_rol_ni_dni(): void
+    {
+        $usuario = Usuario::factory()->pasajero()->create();
+        $otro = Usuario::factory()->pasajero()->create();
+        $headers = $this->headersPara($usuario);
+        $this->withHeaders($headers)->patchJson('/api/v1/auth/me', [
+            'nombre' => 'Nuevo', 'correo' => $otro->correo,
+        ])->assertUnprocessable();
+        $this->withHeaders($headers)->patchJson('/api/v1/auth/me', [
+            'rol' => 'admin_general', 'dni' => '99999999',
+        ])->assertUnprocessable();
+        $this->withHeaders($headers)->patchJson('/api/v1/auth/me', [
+            'nombre' => 'Nuevo', 'telefono' => '999111222',
+        ])->assertOk()->assertJsonPath('data.nombre', 'Nuevo');
+        $this->assertDatabaseHas('usuarios', [
+            'id' => $usuario->id, 'dni' => $usuario->dni,
+            'rol' => 'pasajero', 'telefono' => '999111222',
+        ]);
+    }
+
+    public function test_cambio_de_contrasena_exige_clave_actual_e_invalida_token_actual(): void
+    {
+        $usuario = Usuario::factory()->pasajero()->create(['password_hash' => 'password123']);
+        $headers = $this->headersPara($usuario);
+        $this->withHeaders($headers)->postJson('/api/v1/auth/password/change', [
+            'password_actual' => 'incorrecta', 'password' => 'nuevo12345',
+            'password_confirmation' => 'nuevo12345',
+        ])->assertUnprocessable();
+        $this->withHeaders($headers)->postJson('/api/v1/auth/password/change', [
+            'password_actual' => 'password123', 'password' => 'nuevo12345',
+            'password_confirmation' => 'nuevo12345',
+        ])->assertOk();
+        $this->withHeaders($headers)->getJson('/api/v1/auth/me')->assertUnauthorized();
+        $this->postJson('/api/v1/auth/login', [
+            'correo' => $usuario->correo, 'password' => 'nuevo12345',
+        ])->assertOk();
+    }
+
     public function test_registro_publico_crea_pasajero_y_devuelve_token(): void
     {
         $response = $this->postJson('/api/v1/auth/register', [

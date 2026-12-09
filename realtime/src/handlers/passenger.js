@@ -20,6 +20,7 @@ export function createEventLimiter(max = 60, windowMs = 60_000, now = Date.now) 
 
 export function createPassengerTracker(checkAccess = verifyPassengerAccess, recheckMs = 5000) {
   const connections = new Map();
+  const maxRoutesFor = maxMicros => maxMicros === Infinity ? 6 : 3;
 
   function syncRoute(socket, rutaId, force = false) {
     const state = connections.get(socket);
@@ -84,6 +85,13 @@ export function createPassengerTracker(checkAccess = verifyPassengerAccess, rech
         }
         if (state.maxMicros !== maxMicros) {
           state.maxMicros = maxMicros;
+          const maxRoutes = maxRoutesFor(maxMicros);
+          while (state.routes.size > maxRoutes) {
+            const rutaId = [...state.routes.keys()].at(-1);
+            state.routes.delete(rutaId);
+            state.pending.set(rutaId, (state.pending.get(rutaId) || 0) + 1);
+            socket.emit('route:joined', { rutaId, micros: [] });
+          }
           for (const rutaId of state.routes.keys()) syncRoute(socket, rutaId, true);
         }
       })().finally(() => { state.checking = null; });
@@ -102,6 +110,13 @@ export function createPassengerTracker(checkAccess = verifyPassengerAccess, rech
         const generation = state.pending.get(rutaId) || 0;
         await recheck();
         if (!connections.has(socket) || (state.pending.get(rutaId) || 0) !== generation) return;
+        if (!state.routes.has(rutaId) && state.routes.size >= maxRoutesFor(state.maxMicros)) {
+          socket.emit('error', {
+            code: 'ROUTE_LIMIT', rutaId, maxRutas: maxRoutesFor(state.maxMicros),
+            message: `Puedes seguir hasta ${maxRoutesFor(state.maxMicros)} rutas simultáneamente.`
+          });
+          return;
+        }
         state.routes.set(rutaId, state.routes.get(rutaId) || []);
         syncRoute(socket, rutaId, true);
       },

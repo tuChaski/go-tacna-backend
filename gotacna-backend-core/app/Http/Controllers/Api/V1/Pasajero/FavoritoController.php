@@ -16,7 +16,7 @@ class FavoritoController extends Controller
         /** @var Usuario $usuario */
         $usuario = auth('api')->user();
 
-        $favoritos = $usuario->favoritos()->with(['ruta', 'micro'])
+        $favoritos = $usuario->favoritos()->with(['ruta:id,empresa_id,nombre_ruta,activo', 'micro'])
             ->latest('id')->paginate($request->integer('per_page', 15));
 
         return FavoritoResource::collection($favoritos)
@@ -44,7 +44,7 @@ class FavoritoController extends Controller
             'micro_id' => $datos['micro_id'] ?? null,
         ]);
 
-        return (new FavoritoResource($favorito->load(['ruta', 'micro'])))
+        return (new FavoritoResource($favorito->load(['ruta:id,empresa_id,nombre_ruta,activo', 'micro'])))
             ->additional(['success' => true])
             ->response()
             ->setStatusCode($favorito->wasRecentlyCreated ? 201 : 200);

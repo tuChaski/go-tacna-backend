@@ -16,6 +16,11 @@ class HistorialRecorrido extends Model
         'usuario_id',
         'ruta_id',
         'micro_id',
+        'conductor_micro_id',
+        'tipo',
+        'estado',
+        'placa_registrada',
+        'ruta_registrada',
         'origen_latitud',
         'origen_longitud',
         'destino_latitud',
@@ -46,5 +51,10 @@ class HistorialRecorrido extends Model
     public function micro(): BelongsTo
     {
         return $this->belongsTo(Micro::class, 'micro_id');
+    }
+
+    public function asignacion(): BelongsTo
+    {
+        return $this->belongsTo(ConductorMicro::class, 'conductor_micro_id');
     }
 }

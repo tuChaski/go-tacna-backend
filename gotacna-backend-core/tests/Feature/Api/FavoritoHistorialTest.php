@@ -34,7 +34,9 @@ class FavoritoHistorialTest extends TestCase
             ->assertUnprocessable();
 
         $this->withHeaders($headers)->getJson('/api/v1/mis-favoritos')
-            ->assertOk()->assertJsonPath('meta.total', 1);
+            ->assertOk()->assertJsonPath('meta.total', 1)
+            ->assertJsonPath('data.0.ruta.id', $ruta->id)
+            ->assertJsonMissingPath('data.0.ruta.trazado_ruta');
 
         app('tymon.jwt')->unsetToken();
         app('auth')->forgetGuards();

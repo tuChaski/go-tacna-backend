@@ -10,9 +10,47 @@ use App\Models\Usuario;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Password;
+use Illuminate\Support\Facades\Hash;
+use Illuminate\Validation\Rule;
 
 class AuthController extends Controller
 {
+    public function updateMe(Request $request): JsonResponse
+    {
+        /** @var Usuario $usuario */
+        $usuario = auth('api')->user();
+        $datos = $request->validate([
+            'nombre' => ['sometimes', 'required', 'string', 'max:100'],
+            'apellido' => ['sometimes', 'required', 'string', 'max:100'],
+            'correo' => ['sometimes', 'required', 'email', 'max:255', Rule::unique('usuarios', 'correo')->ignore($usuario->id)],
+            'telefono' => ['sometimes', 'required', 'string', 'max:20'],
+            'id' => ['prohibited'], 'dni' => ['prohibited'], 'rol' => ['prohibited'],
+            'activo' => ['prohibited'], 'plan' => ['prohibited'], 'plan_id' => ['prohibited'],
+            'password' => ['prohibited'], 'password_hash' => ['prohibited'],
+        ]);
+        $usuario->update($datos);
+
+        return (new UsuarioResource($usuario->refresh()))
+            ->additional(['success' => true])->response();
+    }
+
+    public function changePassword(Request $request): JsonResponse
+    {
+        $datos = $request->validate([
+            'password_actual' => ['required', 'string'],
+            'password' => ['required', 'string', 'min:8', 'confirmed'],
+        ]);
+        /** @var Usuario $usuario */
+        $usuario = auth('api')->user();
+        if (! Hash::check($datos['password_actual'], $usuario->password_hash)) {
+            return response()->json(['success' => false, 'message' => 'La contraseña actual es incorrecta.'], 422);
+        }
+        $usuario->forceFill(['password_hash' => $datos['password']])->save();
+        auth('api')->logout();
+
+        return response()->json(['success' => true, 'message' => 'Contraseña actualizada. Inicia sesión nuevamente.']);
+    }
+
     public function forgotPassword(Request $request): JsonResponse
     {
         $datos = $request->validate(['correo' => ['required', 'email']]);
@@ -108,11 +146,13 @@ class AuthController extends Controller
         /** @var Usuario $usuario */
         $usuario = auth('api')->user();
 
-        $usuario->load([
-            'conductorPerfil.microActual.ruta',
-            'administradorEmpresaPerfiles.empresa',
-            'suscripciones.plan',
-        ]);
+        $relaciones = match ($usuario->rol) {
+            'pasajero' => ['suscripciones.plan'],
+            'conductor' => ['conductorPerfil.microActual.ruta'],
+            'admin_empresa' => ['administradorEmpresaPerfiles.empresa'],
+            default => [],
+        };
+        $usuario->load($relaciones);
 
         return (new UsuarioResource($usuario))
             ->additional(['success' => true])
