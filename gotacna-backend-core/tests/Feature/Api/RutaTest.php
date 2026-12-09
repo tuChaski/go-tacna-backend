@@ -15,6 +15,23 @@ class RutaTest extends TestCase
 {
     use RefreshDatabase;
 
+    public function test_catalogo_y_detalle_ligero_omiten_trazado_pero_lo_permiten_por_ruta(): void
+    {
+        $empresa = Empresa::factory()->create();
+        $primera = Ruta::factory()->create(['empresa_id' => $empresa->id, 'nombre_ruta' => 'Línea 101 Tacna']);
+        $segunda = Ruta::factory()->create(['empresa_id' => $empresa->id, 'nombre_ruta' => 'Ruta 102']);
+
+        $catalogo = $this->getJson('/api/v1/rutas/catalogo')->assertOk()->assertJsonCount(2, 'data');
+        $this->assertEqualsCanonicalizing(['Ruta 101', 'Ruta 102'], array_column($catalogo->json('data'), 'nombre_corto'));
+        $catalogo->assertJsonMissingPath('data.0.trazado_ruta');
+        $this->getJson('/api/v1/rutas/'.$primera->id.'/basica')
+            ->assertOk()->assertJsonPath('data.id', $primera->id)->assertJsonMissingPath('data.trazado_ruta');
+        $this->getJson('/api/v1/rutas/'.$primera->id.'/trazado')
+            ->assertOk()->assertJsonPath('data.trazado_ruta.type', 'LineString');
+        $this->getJson('/api/v1/rutas/'.$segunda->id.'/trazado')
+            ->assertOk()->assertJsonPath('data.id', $segunda->id);
+    }
+
     public function test_listado_publico_solo_muestra_rutas_activas(): void
     {
         $empresa = Empresa::factory()->create();

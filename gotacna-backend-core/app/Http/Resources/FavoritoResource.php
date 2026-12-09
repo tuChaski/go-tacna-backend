@@ -16,7 +16,12 @@ class FavoritoResource extends JsonResource
             'micro_id' => $this->micro_id,
             'ruta' => $this->when(
                 $this->relationLoaded('ruta') && $this->ruta,
-                fn () => new RutaResource($this->ruta)
+                fn () => [
+                    'id' => $this->ruta->id,
+                    'empresa_id' => $this->ruta->empresa_id,
+                    'nombre_ruta' => $this->ruta->nombre_ruta,
+                    'activo' => (bool) $this->ruta->activo,
+                ]
             ),
             'micro' => $this->when(
                 $this->relationLoaded('micro') && $this->micro,

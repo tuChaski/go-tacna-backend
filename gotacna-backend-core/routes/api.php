@@ -38,6 +38,9 @@ Route::prefix('v1')->middleware('throttle:api')->group(function () {
     | empresas.
     */
     Route::get('rutas', [RutaController::class, 'index']);
+    Route::get('rutas/catalogo', [RutaController::class, 'catalogo']);
+    Route::get('rutas/{ruta}/basica', [RutaController::class, 'basica']);
+    Route::get('rutas/{ruta}/trazado', [RutaController::class, 'trazado']);
     Route::get('rutas/{ruta}', [RutaController::class, 'show']);
     Route::get('micros/activos', [MicroController::class, 'activos']);
     Route::get('micros/{micro}', [MicroController::class, 'show']);
@@ -51,6 +54,8 @@ Route::prefix('v1')->middleware('throttle:api')->group(function () {
     */
     Route::middleware('auth:api')->group(function () {
         Route::get('auth/me', [AuthController::class, 'me']);
+        Route::patch('auth/me', [AuthController::class, 'updateMe']);
+        Route::post('auth/password/change', [AuthController::class, 'changePassword']);
         Route::post('auth/refresh', [AuthController::class, 'refresh']);
         Route::post('auth/logout', [AuthController::class, 'logout']);
         Route::get('pasajero/tiempo-real/acceso', PassengerAccessController::class);
