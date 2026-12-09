@@ -3,17 +3,20 @@
 use App\Http\Controllers\Api\V1\AdministradorEmpresaPerfilController;
 use App\Http\Controllers\Api\V1\AuthController;
 use App\Http\Controllers\Api\V1\Conductor\PosicionController as ConductorPosicionController;
+use App\Http\Controllers\Api\V1\Conductor\WhatsappController as ConductorWhatsappController;
 use App\Http\Controllers\Api\V1\ConductorPerfilController;
 use App\Http\Controllers\Api\V1\EmpresaController;
 use App\Http\Controllers\Api\V1\MicroController;
 use App\Http\Controllers\Api\V1\Pasajero\FavoritoController as PasajeroFavoritoController;
 use App\Http\Controllers\Api\V1\Pasajero\HistorialRecorridoController as PasajeroHistorialRecorridoController;
+use App\Http\Controllers\Api\V1\Pasajero\MisViajesController;
 use App\Http\Controllers\Api\V1\Pasajero\SuscripcionController as PasajeroSuscripcionController;
 use App\Http\Controllers\Api\V1\PassengerAccessController;
 use App\Http\Controllers\Api\V1\PlanController;
 use App\Http\Controllers\Api\V1\PosicionGpsController;
 use App\Http\Controllers\Api\V1\RutaController;
 use App\Http\Controllers\Api\V1\SuscripcionController;
+use App\Http\Controllers\Api\V1\TripPlannerController;
 use App\Http\Controllers\Api\V1\UsuarioController;
 use Illuminate\Support\Facades\Route;
 
@@ -38,6 +41,7 @@ Route::prefix('v1')->middleware('throttle:api')->group(function () {
     | empresas.
     */
     Route::get('rutas', [RutaController::class, 'index']);
+    Route::get('viajes/alternativas', TripPlannerController::class);
     Route::get('rutas/catalogo', [RutaController::class, 'catalogo']);
     Route::get('rutas/{ruta}/basica', [RutaController::class, 'basica']);
     Route::get('rutas/{ruta}/trazado', [RutaController::class, 'trazado']);
@@ -83,6 +87,18 @@ Route::prefix('v1')->middleware('throttle:api')->group(function () {
             Route::get('mi-historial/{recorrido}', [PasajeroHistorialRecorridoController::class, 'show']);
             Route::patch('mi-historial/{recorrido}/finalizar', [PasajeroHistorialRecorridoController::class, 'finalizar']);
             Route::delete('mi-historial/{recorrido}', [PasajeroHistorialRecorridoController::class, 'destroy']);
+
+            Route::middleware('role:pasajero')->group(function () {
+                Route::get('mis-viajes', [MisViajesController::class, 'index']);
+                Route::get('mis-viajes/configuracion', [MisViajesController::class, 'configuracion']);
+                Route::patch('mis-viajes/configuracion', [MisViajesController::class, 'guardarConfiguracion']);
+                Route::post('mis-viajes/actividad', [MisViajesController::class, 'registrarActividad'])->middleware('throttle:10,1,mis-viajes-actividad:');
+                Route::post('mis-viajes/confirmar', [MisViajesController::class, 'confirmar'])->middleware('throttle:6,1,mis-viajes-confirmar:');
+                Route::delete('mis-viajes', [MisViajesController::class, 'destroyAll']);
+                Route::get('mis-viajes/{recorrido}', [MisViajesController::class, 'show']);
+                Route::get('mis-viajes/{recorrido}/contacto', [MisViajesController::class, 'contacto'])->middleware('throttle:3,60,mis-viajes-contacto:');
+                Route::delete('mis-viajes/{recorrido}', [MisViajesController::class, 'destroy']);
+            });
         });
 
         /*
@@ -94,6 +110,8 @@ Route::prefix('v1')->middleware('throttle:api')->group(function () {
             Route::get('conductor/perfil', [ConductorPerfilController::class, 'perfil']);
             Route::get('conductor/asignacion-actual', [ConductorPerfilController::class, 'asignacionActual']);
             Route::get('conductor/asignaciones', [ConductorPerfilController::class, 'misAsignaciones']);
+            Route::get('conductor/whatsapp', [ConductorWhatsappController::class, 'show']);
+            Route::patch('conductor/whatsapp', [ConductorWhatsappController::class, 'update']);
             Route::middleware('throttle:tracking')->group(function () {
                 Route::post('conductor/iniciar', [ConductorPosicionController::class, 'iniciar']);
                 Route::post('conductor/posicion', [ConductorPosicionController::class, 'store']);

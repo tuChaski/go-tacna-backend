@@ -19,7 +19,13 @@ class ConductorPerfil extends Model
         'empresa_id',
         'licencia_conducir',
         'estado_operativo',
+        'whatsapp_numero',
+        'whatsapp_autorizado',
     ];
+
+    protected $hidden = ['whatsapp_numero', 'whatsapp_autorizado'];
+
+    protected $casts = ['whatsapp_autorizado' => 'boolean'];
 
     public function usuario(): BelongsTo
     {

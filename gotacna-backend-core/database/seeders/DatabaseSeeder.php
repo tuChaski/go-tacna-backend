@@ -150,7 +150,7 @@ class DatabaseSeeder extends Seeder
             ['costo' => 25.00, 'activo' => true, 'es_premium' => true]
         );
 
-        $ruta1 = Ruta::updateOrCreate(
+        $ruta1 = Ruta::firstOrCreate(
             [
                 'empresa_id' => $empresaTacna->id,
                 'nombre_ruta' => 'Ruta Centro - Mercado',
@@ -158,17 +158,19 @@ class DatabaseSeeder extends Seeder
             ['activo' => true]
         );
 
-        Ruta::guardarTrazado($ruta1->id, [
-            'type' => 'LineString',
-            'coordinates' => [
-                [-70.246500, -18.014000],
-                [-70.241000, -18.019500],
-                [-70.235500, -18.025000],
-                [-70.230000, -18.030500],
-            ],
-        ]);
+        if ($ruta1->wasRecentlyCreated) {
+            Ruta::guardarTrazado($ruta1->id, [
+                'type' => 'LineString',
+                'coordinates' => [
+                    [-70.246500, -18.014000],
+                    [-70.241000, -18.019500],
+                    [-70.235500, -18.025000],
+                    [-70.230000, -18.030500],
+                ],
+            ]);
+        }
 
-        $ruta2 = Ruta::updateOrCreate(
+        $ruta2 = Ruta::firstOrCreate(
             [
                 'empresa_id' => $empresaSur->id,
                 'nombre_ruta' => 'Ruta Terminal - Ciudad Nueva',
@@ -176,14 +178,16 @@ class DatabaseSeeder extends Seeder
             ['activo' => true]
         );
 
-        Ruta::guardarTrazado($ruta2->id, [
-            'type' => 'LineString',
-            'coordinates' => [
-                [-70.252000, -18.010000],
-                [-70.247000, -18.015000],
-                [-70.242000, -18.020000],
-            ],
-        ]);
+        if ($ruta2->wasRecentlyCreated) {
+            Ruta::guardarTrazado($ruta2->id, [
+                'type' => 'LineString',
+                'coordinates' => [
+                    [-70.252000, -18.010000],
+                    [-70.247000, -18.015000],
+                    [-70.242000, -18.020000],
+                ],
+            ]);
+        }
 
         $micro1 = Micro::updateOrCreate(
             ['placa' => 'V1A-101'],

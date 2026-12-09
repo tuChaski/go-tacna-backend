@@ -64,4 +64,28 @@ class ImportarRutasTacnaTest extends TestCase
             unlink($archivo);
         }
     }
+
+    public function test_retirar_demo_desactiva_solo_rutas_conocidas_sin_borrarlas(): void
+    {
+        $empresaDemo = Empresa::factory()->create(['ruc' => '20123456789']);
+        $empresaAjena = Empresa::factory()->create();
+        $demo = Ruta::factory()->create(['empresa_id' => $empresaDemo->id, 'nombre_ruta' => 'Ruta Centro - Mercado']);
+        $ajena = Ruta::factory()->create(['empresa_id' => $empresaAjena->id, 'nombre_ruta' => 'Ruta Centro - Mercado']);
+        $archivo = tempnam(sys_get_temp_dir(), 'rutas-tacna-');
+        file_put_contents($archivo, json_encode([
+            ['longName' => 'Ruta 1 real', 'trips' => [['geometry' => [[-70.25, -18.01], [-70.24, -18.02]]]]],
+        ]));
+
+        try {
+            $opciones = ['--empresa' => $empresaDemo->id, '--archivo' => $archivo, '--retirar-demo' => true];
+            $this->artisan('rutas:importar-tacna', $opciones)->assertExitCode(0);
+            $this->assertTrue($demo->fresh()->activo);
+            $this->artisan('rutas:importar-tacna', [...$opciones, '--apply' => true])->assertExitCode(0);
+            $this->assertFalse($demo->fresh()->activo);
+            $this->assertTrue($ajena->fresh()->activo);
+            $this->assertDatabaseCount('rutas', 3);
+        } finally {
+            unlink($archivo);
+        }
+    }
 }

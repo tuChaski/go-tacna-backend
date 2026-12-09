@@ -5,12 +5,13 @@ use App\Models\Ruta;
 use Illuminate\Foundation\Inspiring;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schedule;
 
 Artisan::command('inspire', function () {
     $this->comment(Inspiring::quote());
 })->purpose('Display an inspiring quote');
 
-Artisan::command('rutas:importar-tacna {--empresa= : ID de la empresa propietaria de las rutas} {--archivo= : Ruta del JSON descargado} {--apply : Guardar los cambios; sin esta opción solo muestra una vista previa}', function (): int {
+Artisan::command('rutas:importar-tacna {--empresa= : ID de la empresa propietaria de las rutas} {--archivo= : Ruta del JSON descargado} {--apply : Guardar los cambios; sin esta opción solo muestra una vista previa} {--retirar-demo : Desactivar únicamente las dos rutas conocidas del seeder de demostración}', function (): int {
     $empresaId = filter_var($this->option('empresa'), FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
 
     if ($empresaId === false || ! Empresa::whereKey($empresaId)->exists()) {
@@ -34,8 +35,8 @@ Artisan::command('rutas:importar-tacna {--empresa= : ID de la empresa propietari
         return 1;
     }
 
-    if (! is_array($datos) || ! array_is_list($datos)) {
-        $this->error('Se esperaba una lista JSON de rutas.');
+    if (! is_array($datos) || ! array_is_list($datos) || $datos === []) {
+        $this->error('Se esperaba una lista JSON no vacía de rutas.');
 
         return 1;
     }
@@ -75,7 +76,8 @@ Artisan::command('rutas:importar-tacna {--empresa= : ID de la empresa propietari
     $creadas = 0;
     $actualizadas = 0;
     $sinCambios = 0;
-    $guardar = function () use ($rutas, $empresaId, &$creadas, &$actualizadas, &$sinCambios): void {
+    $demoRetiradas = 0;
+    $guardar = function () use ($rutas, $empresaId, &$creadas, &$actualizadas, &$sinCambios, &$demoRetiradas): void {
         foreach ($rutas as $nombre => $coordenadas) {
             $ruta = Ruta::query()->where('empresa_id', $empresaId)->where('nombre_ruta', $nombre)->first();
             if ($ruta === null) {
@@ -100,6 +102,24 @@ Artisan::command('rutas:importar-tacna {--empresa= : ID de la empresa propietari
                 Ruta::guardarTrazado($ruta->id, ['type' => 'LineString', 'coordinates' => $coordenadas]);
             }
         }
+        if ($this->option('retirar-demo')) {
+            // Solo se conocen estas dos rutas del seeder. No se borran micros,
+            // recorridos ni favoritos que puedan seguir relacionados con ellas.
+            $demo = Ruta::query()->where('activo', true)
+                ->where(function ($query): void {
+                    $query->where(function ($ruta): void {
+                        $ruta->where('nombre_ruta', 'Ruta Centro - Mercado')
+                            ->whereHas('empresa', fn ($empresa) => $empresa->where('ruc', '20123456789'));
+                    })->orWhere(function ($ruta): void {
+                        $ruta->where('nombre_ruta', 'Ruta Terminal - Ciudad Nueva')
+                            ->whereHas('empresa', fn ($empresa) => $empresa->where('ruc', '20987654321'));
+                    });
+                });
+            $demoRetiradas = (clone $demo)->count();
+            if ($this->option('apply')) {
+                $demo->update(['activo' => false]);
+            }
+        }
     };
 
     try {
@@ -117,7 +137,13 @@ Artisan::command('rutas:importar-tacna {--empresa= : ID de la empresa propietari
     $modo = $this->option('apply') ? 'Importación completada' : 'Vista previa (no se guardó nada)';
     $etiquetaCreadas = $this->option('apply') ? 'creadas' : 'por crear';
     $etiquetaActualizadas = $this->option('apply') ? 'actualizadas' : 'por actualizar';
-    $this->info("{$modo}: {$creadas} {$etiquetaCreadas}, {$actualizadas} {$etiquetaActualizadas}, {$sinCambios} sin cambios. Empresa {$empresaId}.");
+    $this->info("{$modo}: {$creadas} {$etiquetaCreadas}, {$actualizadas} {$etiquetaActualizadas}, {$sinCambios} sin cambios, {$demoRetiradas} rutas de demostración por retirar/retiradas. Empresa {$empresaId}.");
 
     return 0;
 })->purpose('Importa recorridos de rutas-tacna.json a una empresa, sin duplicar rutas');
+
+Schedule::call(function (): void {
+    DB::table('historial_recorridos')
+        ->where('fecha_inicio', '<', now()->subDays(config('historial.conservacion_dias')))
+        ->delete();
+})->daily()->name('depurar-historial-de-viajes')->withoutOverlapping();
