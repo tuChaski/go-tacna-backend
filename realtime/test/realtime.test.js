@@ -358,3 +358,55 @@ test('T034: tres micros en una ruta, gratuito ve dos y Premium tres; reemplazo, 
   assert.deepEqual(ids(reconnected), [5342, 5343]);
   for (const connection of [free, premium, reconnected]) connection.listeners.disconnect();
 });
+
+test('pasajero: invitado sigue tres rutas, Premium seis y el cupo se libera al salir o vencer', async () => {
+  const levels = new Map([['premium', Infinity]]);
+  const tracker = createPassengerTracker(async token => levels.get(token) ?? 2, 20);
+  const createSocket = token => {
+    const listeners = {};
+    const events = [];
+    const socket = {
+      connected: true,
+      handshake: { auth: { token } },
+      on(event, callback) { listeners[event] = callback; },
+      emit(event, data) { events.push({ event, data }); }
+    };
+    passengerHandler(socket, { passengerTracking: tracker });
+    return { listeners, events };
+  };
+
+  const guest = createSocket();
+  for (const rutaId of [801, 802, 803]) await guest.listeners['route:join'](rutaId);
+  await guest.listeners['route:join'](804);
+  assert.equal(guest.events.filter(e => e.event === 'route:joined').length, 3);
+  assert.deepEqual(guest.events.at(-1).data, {
+    code: 'ROUTE_LIMIT', rutaId: 804, maxRutas: 3,
+    message: 'Puedes seguir hasta 3 rutas simultáneamente.'
+  });
+  await guest.listeners['route:join'](801);
+  assert.equal(guest.events.at(-1).event, 'route:joined');
+  guest.listeners['route:leave'](802);
+  await guest.listeners['route:join'](804);
+  assert.equal(guest.events.at(-1).data.rutaId, 804);
+
+  const premium = createSocket('premium');
+  for (const rutaId of [811, 812, 813, 814, 815, 816]) await premium.listeners['route:join'](rutaId);
+  await premium.listeners['route:join'](817);
+  assert.equal(premium.events.at(-1).data.code, 'ROUTE_LIMIT');
+  assert.equal(premium.events.at(-1).data.maxRutas, 6);
+
+  const eventsBeforeDowngrade = premium.events.length;
+  levels.set('premium', 2);
+  await new Promise(resolve => setTimeout(resolve, 65));
+  const removed = premium.events.slice(eventsBeforeDowngrade)
+    .filter(e => e.event === 'route:joined' && e.data.micros.length === 0)
+    .slice(0, 3).map(e => e.data.rutaId);
+  assert.deepEqual(removed, [816, 815, 814]);
+  updatePosition(8161, { lat: -18.01, lng: -70.25, speed: 5, rutaId: 816 });
+  tracker.publishPosition(getMicro(8161));
+  assert.equal(premium.events.some(e => e.event === 'micro:position' && e.data.microId === 8161), false);
+  await premium.listeners['route:join'](817);
+  assert.equal(premium.events.at(-1).data.maxRutas, 3);
+  guest.listeners.disconnect();
+  premium.listeners.disconnect();
+});
