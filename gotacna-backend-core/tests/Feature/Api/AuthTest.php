@@ -80,6 +80,36 @@ class AuthTest extends TestCase
         ]);
     }
 
+    public function test_registro_valida_dni_y_celular_peruanos_y_conserva_ceros_iniciales(): void
+    {
+        $base = [
+            'dni' => '01234567', 'nombre' => 'Ana', 'apellido' => 'Torres',
+            'correo' => 'formato@example.com', 'telefono' => '+51 912 345 678',
+            'password' => 'password123',
+        ];
+        $this->postJson('/api/v1/auth/register', $base)->assertCreated();
+        $this->assertDatabaseHas('usuarios', ['dni' => '01234567', 'telefono' => '912345678']);
+
+        foreach ([['dni' => '1234567'], ['dni' => '1234567A'],
+            ['telefono' => '812345678'], ['telefono' => '91234567'],
+            ['telefono' => '9123456780']] as $index => $change) {
+            $payload = array_replace($base, ['dni' => (string) (10000000 + $index),
+                'correo' => 'invalido'.$index.'@example.com'], $change);
+            $this->postJson('/api/v1/auth/register', $payload)
+                ->assertUnprocessable()->assertJsonValidationErrors(array_key_first($change));
+        }
+    }
+
+    public function test_edicion_rechaza_celular_invalido_y_normaliza_prefijo(): void
+    {
+        $usuario = Usuario::factory()->pasajero()->create();
+        $headers = $this->headersPara($usuario);
+        $this->withHeaders($headers)->patchJson('/api/v1/auth/me', ['telefono' => '812345678'])
+            ->assertUnprocessable();
+        $this->withHeaders($headers)->patchJson('/api/v1/auth/me', ['telefono' => '+51 987 654 321'])
+            ->assertOk()->assertJsonPath('data.telefono', '987654321');
+    }
+
     public function test_login_con_correo_y_password(): void
     {
         $usuario = Usuario::factory()->create([
