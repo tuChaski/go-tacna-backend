@@ -56,7 +56,37 @@ class TripPlanner
                 continue;
             }
             usort($matches, fn ($a, $b) => $a['score'] <=> $b['score'] ?: $a['ruta_id'] <=> $b['ruta_id']);
-            $matches = array_slice($matches, 0, (int) config('trip_planner.max_results', 5));
+            // Preselección geográfica: como máximo dos alternativas consultan Valhalla.
+            $matches = array_slice($matches, 0, min(2, (int) config('trip_planner.max_results', 5)));
+            $walking = app(WalkingRouteService::class);
+            foreach ($matches as $index => &$match) {
+                $start = $walking->route($origin, [$match['abordaje']['lng'], $match['abordaje']['lat']]);
+                $end = $walking->route([$match['descenso']['lng'], $match['descenso']['lat']], $destination);
+                if ($start === false || $end === false) {
+                    unset($matches[$index]);
+                    continue;
+                }
+                if ($start && $end) {
+                    if ($start['distancia_m'] + $end['distancia_m'] > config('trip_planner.max_total_walk_m', 1200)) {
+                        unset($matches[$index]);
+                        continue;
+                    }
+                    $match['caminar_origen_m'] = $start['distancia_m'];
+                    $match['caminar_destino_m'] = $end['distancia_m'];
+                    $match['caminata_total_m'] = $start['distancia_m'] + $end['distancia_m'];
+                    $match['caminata_min_aprox'] = (int) ceil(($start['duracion_s'] + $end['duracion_s']) / 60);
+                    $match['caminata_origen'] = $start['geometria'];
+                    $match['caminata_destino'] = $end['geometria'];
+                    $match['precision']['caminata'] = 'ruta_peatonal';
+                    $match['score'] = $match['caminata_total_m'] + 0.2 * $match['distancia_micro_m'];
+                }
+            }
+            unset($match);
+            $matches = array_values($matches);
+            if ($matches === []) {
+                continue;
+            }
+            usort($matches, fn ($a, $b) => $a['score'] <=> $b['score'] ?: $a['ruta_id'] <=> $b['ruta_id']);
             $leastWalking = array_keys(array_column($matches, 'caminata_total_m'), min(array_column($matches, 'caminata_total_m')))[0];
             foreach ($matches as $index => &$match) {
                 $match['clasificacion'] = $index === 0 ? 'recomendada' : ($index === $leastWalking ? 'menos_caminata' : 'otra');

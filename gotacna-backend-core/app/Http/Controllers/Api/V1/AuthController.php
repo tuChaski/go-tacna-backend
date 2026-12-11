@@ -7,6 +7,7 @@ use App\Http\Requests\Auth\LoginRequest;
 use App\Http\Requests\Auth\RegisterRequest;
 use App\Http\Resources\UsuarioResource;
 use App\Models\Usuario;
+use App\Support\PeruvianPhone;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Password;
@@ -19,11 +20,14 @@ class AuthController extends Controller
     {
         /** @var Usuario $usuario */
         $usuario = auth('api')->user();
+        if ($request->has('telefono')) {
+            $request->merge(['telefono' => PeruvianPhone::normalize($request->input('telefono'))]);
+        }
         $datos = $request->validate([
             'nombre' => ['sometimes', 'required', 'string', 'max:100'],
             'apellido' => ['sometimes', 'required', 'string', 'max:100'],
             'correo' => ['sometimes', 'required', 'email', 'max:255', Rule::unique('usuarios', 'correo')->ignore($usuario->id)],
-            'telefono' => ['sometimes', 'required', 'string', 'max:20'],
+            'telefono' => ['sometimes', 'required', 'string', 'regex:/^9[0-9]{8}$/'],
             'id' => ['prohibited'], 'dni' => ['prohibited'], 'rol' => ['prohibited'],
             'activo' => ['prohibited'], 'plan' => ['prohibited'], 'plan_id' => ['prohibited'],
             'password' => ['prohibited'], 'password_hash' => ['prohibited'],

@@ -54,3 +54,7 @@ En Socket.IO, un invitado o pasajero gratuito puede seguir hasta **3 rutas disti
 Esta rama también contiene historial fechado de asignaciones conductor–micro, favoritos y viajes propios del pasajero, y seguimiento administrativo por empresa en `/admin`. La [guía de estado del backend](../rutas-en-tiempo-real-docs/general/estado-backend.md) enumera los endpoints y las comprobaciones pendientes. El servicio Node se explica en [realtime/README.md](realtime/README.md).
 
 Contratos: [documentación del proyecto](../rutas-en-tiempo-real-docs/contratos/).
+
+### Caminatas del planificador
+
+Core consulta Valhalla (`WALKING_ROUTER_URL`) solo para las dos mejores alternativas geográficas, bajo demanda. Envía origen, destino y puntos sugeridos de abordaje/descenso al proveedor. La respuesta se guarda 30 minutos en caché. `caminata_origen` y `caminata_destino` son GeoJSON `LineString`; `precision.caminata=ruta_peatonal` indica distancias y tiempo calculados sobre el trazado. Si el proveedor falla, se conserva `linea_recta_aproximada` sin esas geometrías; el móvil no debe dibujar una recta como camino confirmado. Para producción con tráfico frecuente, usar una instancia propia o un proveedor contratado: el servidor público de Valhalla es de demostración y uso razonable.
